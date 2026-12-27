@@ -24,7 +24,7 @@
 git clone https://github.com/HOWIE0805/-.git automatic-word
 cd automatic-word
 
-# 方式一：自动检测并一键接入本机全部已安装的 AI 客户端（MCP + 双技能）
+# 方式一：自动检测并一键接入本机全部已安装的 AI 客户端（一体化技能 + MCP）
 powershell -ExecutionPolicy Bypass -File .\install.ps1 auto
 
 # 方式二：按需指定接入（例如只接 DeepSeek Harness 与 Antigravity）
@@ -46,39 +46,35 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 dsh antigravity
 
 ## 日常使用：给任意 Agent 的直接提示词
 
-装好并重启对应客户端（Antigravity / DeepSeek Harness / Codex / Claude Code 等）后，把任意项目的目录路径发给 Agent，直接复制下面任一句即可：
+装好并重启对应客户端（Antigravity / DeepSeek Harness / Codex / Claude Code 等）后，把任意项目的目录路径发给 Agent，**只需要提一个名字 `automatic-word`**，直接复制下面任一句即可：
 
 - **最简一键直出（技术报告版：`1`–`4` 节）**：
-  > 请使用 `cn-tech-paper-workflow` 规范和 `automatic-word` MCP（`cn_tech_paper` 预设），基于项目 `<项目绝对路径>` 的真实代码与实验结果，全自动生成 Word 技术报告（原理框图用 Visio 矢量，实验图用 Matplotlib 300 DPI，直接输出干净排版并自动保存终稿 `.docx` 到 `<输出路径>`，不要开修订模式，也不要中途停下来问我确认）。
+  > 用 `automatic-word`，基于项目 `<项目绝对路径>` 的真实代码与实验结果，全自动生成 Word 技术报告（原理框图用 Visio 矢量，实验图用 Matplotlib 300 DPI，直接输出干净排版并自动保存终稿 `.docx` 到 `<输出路径>`，不要开修订模式，也不要中途停下来问我确认）。
 - **完整中文期刊投稿版（含中英文摘要、`0 引言`、`参考文献`）**：
-  > 请使用 `cn-tech-paper-workflow` 规范和 `automatic-word` MCP（`cn_tech_paper` 预设），基于项目 `<项目绝对路径>` 生成**完整中文期刊投稿版** Word 论文（包含中英文摘要、关键词、`0 引言`、`1 本文算法框架`、`2 算法具体描述`、`3 实验与算法性能描述`、`4 总结` 与 GB/T 7714 参考文献），双轨出图后直接精排并自动保存干净终稿 `.docx`。
+  > 用 `automatic-word`，基于项目 `<项目绝对路径>` 生成**完整中文期刊投稿版** Word 论文（包含中英文摘要、关键词、`0 引言`、`1 本文算法框架`、`2 算法具体描述`、`3 实验与算法性能描述`、`4 总结` 与 GB/T 7714 参考文献），双轨出图后直接精排并自动保存干净终稿 `.docx`。
 - **只对已有 `.docx` 精排与体检**：
-  > 用 `automatic-word` 按 `cn_tech_paper` 预设把 `<docx路径>` 直接精排（三线表、字体字号、图题表题、页码）并体检保存，不开修订模式。
+  > 用 `automatic-word` 把 `<docx路径>` 直接精排（三线表、字体字号、图题表题、页码）并体检保存，不开修订模式。
 
 ---
 
-## 仓库结构（完全自包含、零本机路径硬编码）
+## 仓库结构（单一一体化技能，零本机路径硬编码）
 
 ```text
 automatic-word/
 ├── install.ps1                                   # Windows 一键装依赖与多 Agent 接入入口
 ├── requirements.txt                              # pywin32 / pyyaml / mcp
-├── SKILL.md                                      # automatic-word 基础排版技能
+├── SKILL.md                                      # 统一技能总纲：4 大任务原型 + 6 阶段 SOP + 直出排版闭环
+├── references/                                   # 模块化细则（同步由 word_style_guide MCP 暴露）
+│   ├── 01-content-layout-and-style.md            # 章节骨架、完整/报告双形态、语言风格与句式库
+│   ├── 02-formulas-and-network-description.md    # 7 类必加公式、三段式释义、4 种网络拆解模式
+│   ├── 03-tables-and-experimental-analysis.md    # 三线表、6 类实验表模板、4 步表后量化机理分析
+│   ├── 04-figure-generation-and-mcp-routing.md   # Visio 矢量 vs Matplotlib 数据图双轨规范与配色
+│   └── 05-word-formatting-spec.md                # 排版参数对照表与全自动直出终稿闭环
 ├── presets/
 │   └── cn_tech_paper.yaml                        # 唯一内置 Word 排版预设（中文工程/算法论文标准）
-├── skills/
-│   └── cn-tech-paper-workflow/                   # 跨 Agent 端到端论文生产工作流（单一真源）
-│       ├── SKILL.md                              # 4 大任务原型路由 + 6 阶段 SOP + 质检闸门
-│       ├── references/
-│       │   ├── 01-content-layout-and-style.md    # 章节骨架、完整/报告双形态、语言风格与句式库
-│       │   ├── 02-formulas-and-network-description.md  # 7 类必加公式、三段式释义、4 种网络拆解模式
-│       │   ├── 03-tables-and-experimental-analysis.md  # 三线表、6 类实验表模板、4 步表后量化机理分析
-│       │   ├── 04-figure-generation-and-mcp-routing.md # Visio 矢量 vs Matplotlib 数据图双轨规范与配色
-│       │   └── 05-word-formatting-spec.md        # 排版参数对照表与全自动直出终稿闭环
-│       └── scripts/
-│           └── tukit.py                          # 1:1 印刷尺度 Visio 计划生成工具库（彩/黑白双版）
 ├── autoword/                                     # Word COM 引擎与 MCP STDIO 服务（17 个 word_* 工具）
 ├── scripts/
+│   ├── tukit.py                                  # 1:1 印刷尺度 Visio 计划生成工具库（彩/黑白双版）
 │   ├── agent_call.py                             # 无 MCP 环境的 CLI 入口
 │   └── connect.py                                # 多 Agent 技能联接与 MCP 配置器
 └── tests/

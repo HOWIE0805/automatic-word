@@ -92,10 +92,10 @@ kinds = [p["i"] for x in build_steps(cn_ps, tb, pr, "kind") for p in x["ps"]]
 assert flat == sorted(flat) and len(set(flat)) == len(flat) and sorted(kinds) == flat
 assert any(x["ts"] for x in st)
 
-# 4. word_style_guide 规范接口校验（指向仓库内部 skills/，彻底便携）
+# 4. word_style_guide 规范接口校验（指向仓库根目录一体化技能，彻底便携）
 sg_all = api.style_guide("all")
 assert sg_all["preset_id"] == "cn_tech_paper" and "六阶段" in sg_all["workflow_overview"]
-assert os.path.normcase(sg_all["skill_root"]).startswith(os.path.normcase(S.HERE)), sg_all["skill_root"]
+assert os.path.normcase(sg_all["skill_root"]) == os.path.normcase(S.HERE), sg_all["skill_root"]
 for topic in ("workflow", "structure", "language", "formula", "network", "table", "figure", "format"):
     sg = api.style_guide(topic)
     assert "error" not in sg and len(sg["content"]) > 300, (topic, sg)

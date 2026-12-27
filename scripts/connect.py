@@ -1,13 +1,11 @@
-"""把 Automatic Word（含 cn-tech-paper-workflow 论文工作流技能）接到本机各家 AI 客户端。
+"""把 Automatic Word（一体化论文工作流技能 + MCP 服务）接到本机各家 AI 客户端。
 
   python scripts/connect.py                      查看本机有哪些 AI、接没接上（不改任何文件）
   python scripts/connect.py dsh antigravity      只接到 DeepSeek Harness 与 Antigravity
   python scripts/connect.py auto                 接到本机检测到的全部 AI
   python scripts/connect.py dsh --remove         撤掉
 
-技能用目录联接指向本仓库目录（改一处处处生效）：
-  1) automatic-word          -> <repo>
-  2) cn-tech-paper-workflow  -> <repo>/skills/cn-tech-paper-workflow
+技能用单个目录联接 `automatic-word -> <repo>`（包含 SKILL.md、references/、scripts/tukit.py、presets/），改一处处处生效。
 修改任何外部配置文件前均自动备份为 .bak-automatic-word，且保留用户原有其他 MCP 服务与注释。
 """
 import glob
@@ -21,8 +19,6 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 SERVER = os.path.join(ROOT, "autoword", "mcp_server.py")
-WORKFLOW_NAME = "cn-tech-paper-workflow"
-WORKFLOW_DIR = os.path.join(ROOT, "skills", WORKFLOW_NAME)
 HOME = os.path.expanduser("~")
 APPDATA = os.environ.get("APPDATA", "")
 LOCAL = os.environ.get("LOCALAPPDATA", "")
@@ -111,10 +107,7 @@ def read_json(p):
 
 
 def skill_pairs():
-    pairs = [(NAME, ROOT)]
-    if os.path.isdir(WORKFLOW_DIR):
-        pairs.append((WORKFLOW_NAME, WORKFLOW_DIR))
-    return pairs
+    return [(NAME, ROOT)]
 
 
 def state(t):
@@ -171,21 +164,12 @@ def stub_skill(base, remove):
             f.write("---\n" + head + "---\n" + note + body)
         with open(os.path.join(d, "scripts", "agent_call.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(FORWARD.format(py=PY, target=os.path.join(ROOT, "scripts", "agent_call.py")))
+        if os.path.isdir(os.path.join(ROOT, "references")):
+            shutil.copytree(os.path.join(ROOT, "references"), os.path.join(d, "references"))
+        if os.path.isfile(os.path.join(ROOT, "scripts", "tukit.py")):
+            shutil.copy2(os.path.join(ROOT, "scripts", "tukit.py"), os.path.join(d, "scripts", "tukit.py"))
         open(os.path.join(d, MARK), "w").close()
         msgs.append(f"技能 → {d}")
-
-    wd = os.path.join(base, WORKFLOW_NAME)
-    if os.path.exists(wd):
-        if is_link(wd) or not os.path.exists(os.path.join(wd, MARK)):
-            msgs.append(f"{wd} 不是本工具建的，没动它")
-        else:
-            shutil.rmtree(wd)
-            if remove:
-                msgs.append(f"{WORKFLOW_NAME} 技能已撤掉")
-    if not remove and os.path.isdir(WORKFLOW_DIR) and not os.path.exists(wd):
-        shutil.copytree(WORKFLOW_DIR, wd)
-        open(os.path.join(wd, MARK), "w").close()
-        msgs.append(f"工作流技能 → {wd}")
     return "，".join(msgs) or "无改动"
 
 
