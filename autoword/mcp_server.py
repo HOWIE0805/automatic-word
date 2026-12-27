@@ -24,11 +24,12 @@ from autoword import api  # noqa: E402
 mcp = _Server(
     "automatic-word",
     instructions=(
-        "在用户打开的 Word/WPS 里做语义识别和修订模式排版。流程：word_open → word_extract → "
-        "你逐段核对 review_rows 里的段落角色和表格（word_set_roles / word_set_tables 改正） → word_plan → "
-        "word_apply（可逐步 steps='1'、'2'…让用户看着改）→ word_check → word_lint（题注、引用、标点体检）。不要替用户保存，除非用户要求。"
-        "用户一次给了几个文件并让你开始时：不要再问，按给的顺序一个一个来，每个文件从 word_open 做到 word_lint 都完成，再打开下一个；"
-        "预设用 word_extract 返回的 suggested_preset（明显不对才换），word_apply 用 steps='all'；全部文件都留着不关、不保存，最后一起汇报。"
+        "中文工程/算法研究论文全自动 Word 报告生成与精排服务（唯一内置预设：cn_tech_paper）。"
+        "当用户给出完整项目并要求生成 Word 报告/论文时：先调用 word_style_guide(topic='all') 获取跨领域工作流与写作/公式/网络/表格/双轨插图/排版规范，"
+        "直接基于项目源码与真实实验日志完成双轨插图（原理框图走 Visio 矢量，数据图走 Matplotlib 300 DPI）与含原生 OMML 公式的 .docx 初稿，"
+        "随后连续调用 word_open → word_extract(scheme='cn_tech_paper') → 自动纠偏 word_set_roles / word_set_tables → "
+        "word_apply(preset='cn_tech_paper', steps='all', track=False, comments=False, auto_save=True) → word_check → word_lint，"
+        "全程全自动直接产出干净、无修订痕迹、无批注气泡且已保存的终稿 .docx，无需中断等待用户敲版确认（仅当用户明确要求开启修订对比时才传 track=True, comments=True）。"
     ),
 )
 
@@ -56,8 +57,16 @@ def word_detect() -> str:
 
 @mcp.tool(annotations=READ)
 def word_presets() -> str:
-    """列出内置格式预设（公文 GB/T 9704、本科论文、英文 SCI 投稿稿、APA 7 等）及预设目录。"""
+    """列出当前唯一内置预设（用户专属中文工程/算法论文规范 cn_tech_paper）及预设目录。"""
     return _run(api.presets)
+
+
+@mcp.tool(annotations=READ)
+def word_style_guide(topic: str = "all") -> str:
+    """获取用户定制的中文工程/算法论文全流程规范（基于用户 7 篇示范论文与绘图风格规范提炼）。
+    topic 可选：all（总纲与目录）、workflow（端到端工作流）、structure/language（章节骨架与语言风格）、
+    formula/network（公式与网络结构写法）、table（三线表与实验分析）、figure（Visio/Matplotlib 双轨插图与 MCP 路由）、format（Word 排版参数）。"""
+    return _run(api.style_guide, topic)
 
 
 @mcp.tool(annotations=READ)
@@ -75,7 +84,7 @@ def word_open(path: str, app: str = "auto") -> str:
 @mcp.tool(annotations=READ)
 def word_extract(out: str = "", doc: str = "", scheme: str = "") -> str:
     """读出文档每段的特征并规则预识别，写到 out（JSON 路径，留空自动放到本机 AppData；返回里的 file 就是后面各工具要的 paras）。返回需要核对的段（段号、角色、把握、文字）。
-    doc 为空则用当前活动文档；scheme 可填 gongwen / thesis / sci（英文论文），留空自动判断。"""
+    doc 为空则用当前活动文档；scheme 可填 cn_tech_paper / gongwen / thesis / sci，留空自动判断。"""
     return _run(api.extract, out or None, doc or None, "auto", scheme or None)
 
 
@@ -110,9 +119,9 @@ def word_clear_annotations(paras: str = "") -> str:
 
 
 @mcp.tool(annotations=READ)
-def word_plan(paras: str, preset: str, order: str = "document") -> str:
-    """列出分步计划（每步改哪些段、改成什么）。order=document（默认）从题目开始、按文档从上到下一节一节排；kind 按类别排。"""
-    return _run(api.plan, paras, preset, order or None)
+def word_plan(paras: str, preset: str = "cn_tech_paper", order: str = "document") -> str:
+    """列出分步计划（默认使用用户专属预设 cn_tech_paper）。order=document（默认）从题目开始、按文档从上到下一节一节排；kind 按类别排。"""
+    return _run(api.plan, paras, preset or "cn_tech_paper", order or None)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
@@ -122,18 +131,20 @@ def word_settings(cursors: bool | None = None) -> str:
 
 
 @mcp.tool(annotations=EDIT)
-def word_apply(paras: str, preset: str, steps: str = "all", delay: float = 0.8,
-               track: bool = True, comments: bool = True, mode: str = "style", order: str = "document", cursors: bool | None = None) -> str:
-    """在修订模式下分步排版。steps='all' 或 '1'、'2,3'；每步是一个撤销单元并附说明批注。
-    默认从题目开始往下排；order 要和 word_plan 用的一致。mode=style（默认，按角色建样式）或 direct。
-    cursors：多个彩色鼠标的效果。不传就按用户的设置（word_settings）；用户这次说要或不要，才传 true/false。"""
-    return _run(api.apply, paras, preset, steps, delay, track, comments, "auto", mode, order or None, cursors)
+def word_apply(paras: str, preset: str = "cn_tech_paper", steps: str = "all", delay: float = 0.0,
+               track: bool = False, comments: bool = False, mode: str = "style", order: str = "document",
+               cursors: bool | None = None, auto_save: bool = True) -> str:
+    """按 cn_tech_paper 预设全自动精排并默认直接保存干净终稿（track=False, comments=False, auto_save=True，无修订痕迹、无批注、无需人工敲版）。
+    仅当用户明确要求在修订模式下审阅格式修改时传 track=True, comments=True, auto_save=False。
+    steps='all'（默认）或 '1'、'2,3'；mode=style（默认，按角色建样式）或 direct。"""
+    return _run(api.apply, paras, preset or "cn_tech_paper", steps, delay, track, comments,
+                "auto", mode, order or None, cursors, auto_save)
 
 
 @mcp.tool(annotations=READ)
-def word_check(paras: str, preset: str) -> str:
-    """复核：逐段对照预设，列出仍不合规的地方。"""
-    return _run(api.check, paras, preset)
+def word_check(paras: str, preset: str = "cn_tech_paper") -> str:
+    """复核：逐段对照预设（默认 cn_tech_paper），列出仍不合规的地方。"""
+    return _run(api.check, paras, preset or "cn_tech_paper")
 
 
 @mcp.tool(annotations=EDIT)

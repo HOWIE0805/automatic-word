@@ -3,8 +3,8 @@ Automatic Word 安装脚本（Windows）。
 
   .\install.ps1                装依赖，并列出本机有哪些 AI、接没接上
   .\install.ps1 auto           接到本机检测到的全部 AI
-  .\install.ps1 codex claude   只接指定的（codex claude workbuddy doubao antigravity gemini cursor trae kimi opencode claude-desktop）
-  .\install.ps1 codex -Remove  撤掉
+  .\install.ps1 dsh antigravity  只接指定的（antigravity dsh codex claude workbuddy doubao gemini cursor trae kimi opencode claude-desktop）
+  .\install.ps1 dsh -Remove    撤掉
 #>
 param(
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Targets = @(),

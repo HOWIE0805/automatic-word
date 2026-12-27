@@ -22,6 +22,8 @@ def main(argv=None):
     sub.add_parser("detect", help="看本机装了哪个、开着哪些文档")
     sub.add_parser("presets", help="列出内置预设")
     sub.add_parser("spec-template", help="角色清单与预设写法（让 AI 把学校规范转成预设）")
+    p = sub.add_parser("style-guide", help="获取用户定制中文工程/算法论文全流程规范")
+    p.add_argument("--topic", default="all", help="all/workflow/structure/language/formula/network/table/figure/format")
 
     p = sub.add_parser("open", help="在 Word/WPS 里打开文件")
     p.add_argument("path")
@@ -30,7 +32,7 @@ def main(argv=None):
     p = sub.add_parser("extract", help="读各段特征并规则预识别，写到 --out")
     p.add_argument("--out", help="识别结果 JSON 的位置；不写则放到本机 AppData，输出里的 file 就是路径")
     p.add_argument("--doc", help="已打开文档的名字或路径，默认当前活动文档")
-    p.add_argument("--scheme", choices=["gongwen", "thesis", "sci"])
+    p.add_argument("--scheme", choices=["cn_tech_paper", "gongwen", "thesis", "sci"])
 
     p = sub.add_parser("summary", help="查看识别结果")
     p.add_argument("--paras", required=True)
@@ -55,16 +57,17 @@ def main(argv=None):
     for name in ("plan", "apply", "check"):
         p = sub.add_parser(name)
         p.add_argument("--paras", required=True)
-        p.add_argument("--preset", required=True, help="预设名（presets 列出）或 YAML 路径")
+        p.add_argument("--preset", default="cn_tech_paper", help="预设名（默认 cn_tech_paper）或 YAML 路径")
         if name in ("plan", "apply"):
             if name == "apply":
                 p.add_argument("--cursors", action=argparse.BooleanOptionalAction, default=None, help="多个彩色鼠标的效果；不写就按 settings 的设置")
             p.add_argument("--order", choices=["document", "kind"], help="document=从题目往下一节一节排（默认）；kind=按类别排")
         if name == "apply":
             p.add_argument("--steps", default="all", help="all 或 1,2,3")
-            p.add_argument("--delay", type=float, default=0.8, help="每步之间停几秒，方便看")
-            p.add_argument("--no-track", action="store_true", help="不开修订（不建议）")
-            p.add_argument("--no-comments", action="store_true", help="不加每步说明批注")
+            p.add_argument("--delay", type=float, default=0.0, help="每步之间停几秒（默认 0）")
+            p.add_argument("--track", action="store_true", help="开启 Word 修订模式（默认关闭，直接输出干净终稿）")
+            p.add_argument("--comments", action="store_true", help="附加每步说明批注（默认关闭）")
+            p.add_argument("--no-save", action="store_true", help="排完不自动保存（默认自动保存）")
             p.add_argument("--mode", default="style", choices=["style", "direct"],
                            help="style=按角色建样式再套用（默认，快）；direct=逐项直接改")
 
@@ -90,6 +93,8 @@ def main(argv=None):
             r = api.presets()
         elif a.cmd == "spec-template":
             r = api.spec_template()
+        elif a.cmd == "style-guide":
+            r = api.style_guide(a.topic)
         elif a.cmd == "open":
             r = api.open_doc(a.path, a.app, a.same_window)
         elif a.cmd == "extract":
@@ -115,7 +120,7 @@ def main(argv=None):
         elif a.cmd == "settings":
             r = api.settings({"on": True, "off": False}.get(a.cursors))
         elif a.cmd == "apply":
-            r = api.apply(a.paras, a.preset, a.steps, a.delay, not a.no_track, not a.no_comments, a.app, a.mode, a.order, a.cursors)
+            r = api.apply(a.paras, a.preset, a.steps, a.delay, a.track, a.comments, a.app, a.mode, a.order, a.cursors, not a.no_save)
         elif a.cmd == "check":
             r = api.check(a.paras, a.preset, a.app)
         elif a.cmd == "lint":

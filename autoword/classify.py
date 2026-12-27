@@ -23,12 +23,16 @@ R = {
     "num3": re.compile(r"^\d+\.\d+\.\d+(?!\.\d)\s*[^\d\s.]"),
     "num2": re.compile(r"^\d+\.\d+(?![.\d])\s*[^\d\s.%倍]"),
     "num1_space": re.compile(r"^\d+\s+[^\d\s]"),
+    "num1_cn": re.compile(r"^\d+\s*[\u4e00-\u9fff]"),
+    "cn_tech_sig": re.compile(r"^(0\s*引\s*言|1\s*本文算法框架|2\s*算法具体描述|3\s*实验与算法性能描述|4\s*总\s*结)"),
+    "note": re.compile(r"^(注\s*[:：]|中图分类号\s*[:：])"),
     "cn1": re.compile(rf"^[{CN}]+\s*[、，,.．]"),
     "cn2": re.compile(rf"^[（(][{CN}]+[）)]"),
     "ar3": re.compile(r"^\d+\s*[.．、](?!\d)"),
     "ar4": re.compile(r"^[（(]\d+[）)]"),
     "fig": re.compile(r"^(图|figure|fig\.)\s*[\d一二三四五六七八九十]+([.\-－–]\d+)?", re.I),
     "tab": re.compile(r"^(表|table)\s*[\d一二三四五六七八九十]+([.\-－–]\d+)?", re.I),
+    "cap_narrative": re.compile(r"^(图|表)\s*\d+\s*(给出|展示|对比|描述|直观|进一步|分别|汇总|列出|表明|可见|可知)"),
     "ref_item": re.compile(r"^\s*[\[［]\d+[\]］]"),
     "doc_number": re.compile(r"〔\s*\d{4}\s*〕\s*\d+\s*号$|\[\d{4}\]\s*\d+\s*号$"),
     "attach": re.compile(r"^附\s*件\s*\d*\s*[:：]"),
@@ -52,6 +56,10 @@ def _is_equation(p, t):
     return bool(p.get("display_math")) or bool(p.get("has_image") and re.match(r"^[(（]\s*[A-Z]?\d+([.\-]\d+)?\s*[)）]$", t))
 
 
+def _is_caption_text(t: str) -> bool:
+    return len(t) <= 105 and not t.endswith(tuple(END_PUNCT)) and "。" not in t and not R["cap_narrative"].match(t)
+
+
 def detect_scheme(paras) -> str:
     txt = [p["text"].strip() for p in paras if p["len"]]
     alltxt = "".join(txt)
@@ -59,11 +67,7 @@ def detect_scheme(paras) -> str:
     latin = len(re.findall(r"[A-Za-z]", alltxt))
     if latin > 200 and cjk < latin * 0.05:
         return "sci"
-    thesis = sum(1 for t in txt if R["chapter"].match(t) or R["abstract_heading"].match(t)
-                 or R["references_heading"].match(t) or R["num2"].match(t))
-    gongwen = sum(1 for t in txt if R["cn1"].match(t) or R["cn2"].match(t)
-                  or R["doc_number"].search(t) or R["date"].match(t))
-    return "thesis" if thesis > gongwen else "gongwen"
+    return "cn_tech_paper"
 
 
 def classify(paras, scheme: str | None = None):
@@ -112,10 +116,12 @@ def classify(paras, scheme: str | None = None):
             role, conf, why = "reference_item", "high" if R["ref_item"].match(t) else "mid", "参考文献区"
         elif (R["chapter"].match(t) or R["chapter_word"].match(t)) and _short_heading(t):
             role, conf, why = "chapter", "high", "章级"
-        elif R["fig"].match(t) and len(t) <= 60:
+        elif R["fig"].match(t) and _is_caption_text(t):
             role, conf, why = "figure_caption", "high", "图题"
-        elif R["tab"].match(t) and len(t) <= 60:
+        elif R["tab"].match(t) and _is_caption_text(t):
             role, conf, why = "table_caption", "high", "表题"
+        elif R["note"].match(t):
+            role, conf, why = "note", "high", "表注或分类号"
         elif nonblank_seen == 0 and scheme == "gongwen" and R["org_mark"].match(t):
             role, conf, why = "org_mark", "mid", "首段“××文件”"
         elif prev is not None and prev["role"] == "attachment_note" and R["ar3"].match(t) and len(t) <= 60:
@@ -148,11 +154,11 @@ def classify(paras, scheme: str | None = None):
                 role, conf, why = "heading3", "mid", "1. 短标题"
             else:
                 role, conf, why = ("body_lead", "mid", "1. 连排") if _lead(t) else ("list_item", "mid", "1. 清单")
-        elif scheme == "thesis" and R["num1_space"].match(t) and _short_heading(t, 30):
-            role, conf, why = "chapter", "mid", "“1 绪论”式章标题"
+        elif scheme in ("thesis", "cn_tech_paper") and (R["num1_space"].match(t) or R["num1_cn"].match(t)) and _short_heading(t, 35):
+            role, conf, why = "chapter", "high" if R["cn_tech_sig"].match(t) else "mid", "“1 本文算法框架”式一级标题"
         elif p.get("outline") in (1, 2, 3, 4) and _short_heading(t, 60):
             lv = p["outline"]
-            role = ("chapter", "heading2", "heading3", "heading4")[lv - 1] if scheme == "thesis" else f"heading{lv}"
+            role = ("chapter", "heading2", "heading3", "heading4")[lv - 1] if scheme in ("thesis", "cn_tech_paper") else f"heading{lv}"
             conf, why = "mid", f"原文大纲级别 {lv}"
         elif not title_done and not heading_seen and nonblank_seen <= 3 and _short_heading(t, 60):
             role, conf, why = "title", "mid", "首个非空短段"

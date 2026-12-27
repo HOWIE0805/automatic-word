@@ -11,6 +11,7 @@ from collections import Counter
 from . import office
 from . import spec as S
 from . import state
+from . import style_guide as SG
 from .order import build_steps, new_roles
 from .apply import AUTHOR, annotate as _annotate, clear_comments, run_steps, verify_unchanged, verify_tables, describe
 from .check import check as _check
@@ -50,6 +51,11 @@ def presets():
     return {"presets": S.list_presets(), "preset_dir": S.PRESET_DIR}
 
 
+def style_guide(topic="all"):
+    """返回用户定制的中文工程/算法论文全流程规范（写作、公式、网络、表格、插图、Word 排版）。"""
+    return SG.get_style_guide(topic)
+
+
 def spec_template():
     return {
         "roles": S.ROLES,
@@ -73,7 +79,7 @@ def spec_template():
             "steps：[{name, roles:[...]} 或 {name, page:true} 或 {name, page_number:true} 或 {name, table:true} 或 {name, western_punct:true}]，不写则用默认清单。steps 决定排哪些角色；执行时默认按文档从上到下一节一节排，预设里写 order: kind 才照这里的类别顺序排。"
             "规范里没写的项不要编，留空即不改。"
         ),
-        "example_preset": os.path.join(S.PRESET_DIR, "thesis_undergrad.yaml"),
+        "example_preset": os.path.join(S.PRESET_DIR, "cn_tech_paper.yaml"),
     }
 
 
@@ -110,7 +116,7 @@ def summary(paras_file, show="review"):
              f'表头{t.get("header_rows", 1)}行\t表题：{("段" + str(t["caption_i"]) + ("（在表上方）" if t["caption_pos"] == "above" else "（在表下方）")) if t.get("caption_i") else "无"}'
              f'\t首格：{t["first_text"]}\t{t.get("why", "")}{("；前三行：" + t["head"]) if t.get("head") else ""}' for t in tabs]
     out = {"file": os.path.abspath(paras_file), "doc": data["doc"], "scheme": data["scheme"],
-           "suggested_preset": {"sci": "sci_manuscript", "thesis": "thesis_undergrad", "gongwen": "gbt9704_gongwen"}.get(data["scheme"]),
+           "suggested_preset": "cn_tech_paper",
            "paragraphs": len(paras), "tables": len(tabs), "role_counts": dict(cnt),
            "review_rows": "段号\t角色\t把握\t文字\n" + "\n".join(rows)
                           + ("\n\n表号\t角色\t规模\t表头\t表题\t首格\t依据\n" + "\n".join(trows) if trows else ""),
@@ -177,8 +183,9 @@ def clear_annotations(paras_file=None, doc=None, app="auto"):
     return {"deleted": clear_comments(d)}
 
 
-def plan(paras_file, preset, order=None):
+def plan(paras_file, preset="cn_tech_paper", order=None):
     """分步计划。order: document（默认，从题目往下一节一节排）/ kind（按预设写的类别排）。"""
+    preset = preset or "cn_tech_paper"
     data = _load(paras_file)
     pr = S.load_preset(preset)
     cnt = Counter(p["role"] for p in data["paras"])
@@ -202,11 +209,14 @@ def plan(paras_file, preset, order=None):
     return {"preset": pr.get("name"), "steps": steps, "not_formatted_roles": untouched}
 
 
-def apply(paras_file, preset, steps=None, delay=0.0, track=True, comments=True, app="auto", mode="style", order=None, cursors=None):
-    """steps: None/'all' 全部；'2' 或 '2,3' 或 [2,3] 指定步骤。
-    cursors: 排版时显示多个彩色鼠标的效果（只是看的，不改文档；会慢一些）。None=按 settings 里的设置。
-    order: document=从题目往下一节一节排（默认）；kind=按预设写的类别排。步骤序号以同一 order 的 plan 为准。
-    mode: style=每个角色建样式再套用（快、修订干净、目录导航可用）；direct=逐项直接设格式。"""
+def apply(paras_file, preset="cn_tech_paper", steps=None, delay=0.0, track=False, comments=False,
+          app="auto", mode="style", order=None, cursors=None, auto_save=True):
+    """全自动排版并默认直接保存干净终稿（不开修订、不留批注，无需人工敲版确认）。
+    仅在用户明确要求审阅修改痕迹时传 track=True, comments=True, auto_save=False。
+    steps: None/'all' 全部；'2' 或 '2,3' 或 [2,3] 指定步骤。
+    order: document=从题目往下一节一节排（默认）；kind=按预设写的类别排。
+    mode: style=每个角色建样式再套用（默认，快、目录导航可用）；direct=逐项直接改。"""
+    preset = preset or "cn_tech_paper"
     data = _load(paras_file)
     pr = S.load_preset(preset)
     a, kind, d = _doc_for(data, app=app)
@@ -229,15 +239,20 @@ def apply(paras_file, preset, steps=None, delay=0.0, track=True, comments=True, 
             _save(data, paras_file)
 
     res = run_steps(a, d, data["paras"], pr, sel, float(delay or 0), track, comments, mode=mode, tables=tables,
-                    on_step=on_step, order=order, author=AUTHOR,
+                    on_step=on_step, order=order, author=AUTHOR if (track or comments) else None,
                     cursors=state.settings()["cursors"] if cursors is None else cursors)
     if any(st.get("paras_changed") for st in res["steps"]):  # 挪了表题，段号变了，写回识别文件
         res["paras_file_updated"] = "挪了表题或转换了浮动图片，段号有变动，已更新识别文件"
     res["preset"] = pr.get("name")
     res["doc"] = d.Name
-    if len(build_steps(data["paras"], tables, pr, order)) not in {st["step"] for st in res["steps"]}:
-        res["view"] = "格式修订和批注先收起了，做完最后一步会一起显示；中途停下就调用 check，它会显示出来。"
-    res["tip"] = "在 Word/WPS 的“审阅”里可逐条接受/拒绝修订；每一步也可 Ctrl+Z 整步撤销。文档未保存，确认后自己保存或调用 save。"
+    if auto_save:
+        d.Save()
+        res["saved"] = d.FullName
+        res["tip"] = "已按 cn_tech_paper 完成全自动干净排版并自动保存终稿（无修订痕迹与批注）。"
+    else:
+        if len(build_steps(data["paras"], tables, pr, order)) not in {st["step"] for st in res["steps"]}:
+            res["view"] = "格式修订和批注先收起了，做完最后一步会一起显示；中途停下就调用 check，它会显示出来。"
+        res["tip"] = "文档未自动保存，确认后可调用 save 或在 Word 中手动保存。"
     return res
 
 
@@ -246,7 +261,8 @@ def settings(cursors=None):
     return {"settings": state.settings(cursors=cursors), "file": state.SETTINGS}
 
 
-def check(paras_file, preset, app="auto"):
+def check(paras_file, preset="cn_tech_paper", app="auto"):
+    preset = preset or "cn_tech_paper"
     data = _load(paras_file)
     pr = S.load_preset(preset)
     a, kind, d = _doc_for(data, app=app)
